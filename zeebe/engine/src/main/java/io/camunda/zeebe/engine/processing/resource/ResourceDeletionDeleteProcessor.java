@@ -11,6 +11,7 @@ import static io.camunda.zeebe.engine.state.instance.TimerInstance.NO_ELEMENT_IN
 import static io.camunda.zeebe.util.buffer.BufferUtil.bufferAsString;
 
 import io.camunda.zeebe.engine.processing.bpmn.behavior.BpmnBehaviors;
+import io.camunda.zeebe.engine.processing.bpmn.behavior.BpmnProcessDeletionBehavior;
 import io.camunda.zeebe.engine.processing.common.CatchEventBehavior;
 import io.camunda.zeebe.engine.processing.deployment.StartEventSubscriptionManager;
 import io.camunda.zeebe.engine.processing.distribution.CommandDistributionBehavior;
@@ -84,6 +85,10 @@ public class ResourceDeletionDeleteProcessor
   private final DecisionState decisionState;
   private final CommandDistributionBehavior commandDistributionBehavior;
   private final ProcessState processState;
+<<<<<<< HEAD
+=======
+  private final BpmnProcessDeletionBehavior processDeletionBehavior;
+>>>>>>> 123ac018 (refactor: centralize draining-deletion finalization in BpmnProcessDeletionBehavior)
   private final ElementInstanceState elementInstanceState;
   private final TimerInstanceState timerInstanceState;
   private final BannedInstanceState bannedInstanceState;
@@ -113,6 +118,10 @@ public class ResourceDeletionDeleteProcessor
     decisionState = processingState.getDecisionState();
     this.commandDistributionBehavior = commandDistributionBehavior;
     processState = processingState.getProcessState();
+<<<<<<< HEAD
+=======
+    processDeletionBehavior = bpmnBehaviors.processDeletionBehavior();
+>>>>>>> 123ac018 (refactor: centralize draining-deletion finalization in BpmnProcessDeletionBehavior)
     elementInstanceState = processingState.getElementInstanceState();
     timerInstanceState = processingState.getTimerState();
     bannedInstanceState = processingState.getBannedInstanceState();
@@ -403,6 +412,7 @@ public class ResourceDeletionDeleteProcessor
         !elementInstanceState.hasActiveProcessInstances(process.getKey(), bannedInstances);
 
     if (finalizedImmediately) {
+<<<<<<< HEAD
       finalizeDeletion(processRecord);
     }
   }
@@ -414,6 +424,15 @@ public class ResourceDeletionDeleteProcessor
     commandWriter.appendFollowUpCommand(key, ProcessIntent.DELETE_COMPLETE, processRecord);
   }
 
+=======
+      processDeletionBehavior.finalizeDeletion(processRecord);
+      processDefinitionMetrics.processDefinitionDeleted(process.getKey());
+    } else {
+      processDefinitionMetrics.processDefinitionDraining(process.getKey());
+    }
+  }
+
+>>>>>>> 123ac018 (refactor: centralize draining-deletion finalization in BpmnProcessDeletionBehavior)
   private ProcessRecord toProcessRecord(final DeployedProcess process) {
     return new ProcessRecord()
         .setBpmnProcessId(process.getBpmnProcessId())

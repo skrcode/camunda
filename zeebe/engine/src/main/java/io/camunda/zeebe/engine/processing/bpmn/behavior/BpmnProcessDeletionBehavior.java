@@ -20,9 +20,25 @@ import io.camunda.zeebe.protocol.record.intent.ProcessIntent;
 import io.camunda.zeebe.stream.api.state.KeyGenerator;
 
 /**
+<<<<<<< HEAD
  * Finalizes local deletion of a {@link PersistedProcessState#DRAINING} definition once its last
  * active instance completes or terminates. Banned instances are excluded from the active-instance
  * check, as they never complete or terminate.
+=======
+ * Finalizes local deletion of {@link PersistedProcessState#DRAINING} definitions. A definition is
+ * finalized either when
+ *
+ * <ul>
+ *   <li>its last active instance completes or terminates ({@link #finalizeDeletionIfDraining})
+ *   <li>the last instance is migrated away
+ *   <li>for a definition inherited by a freshly bootstrapped partition that holds none of its
+ *       instances, when that partition finishes bootstrapping ({@link
+ *       #finalizeDrainingDefinitionsWithoutLocalInstances})
+ * </ul>
+ *
+ * <p>Banned instances are excluded from the active-instance check, as they never complete or
+ * terminate.
+>>>>>>> 123ac018 (refactor: centralize draining-deletion finalization in BpmnProcessDeletionBehavior)
  */
 public final class BpmnProcessDeletionBehavior {
 
@@ -60,9 +76,11 @@ public final class BpmnProcessDeletionBehavior {
       return;
     }
 
-    final var process =
-        processState.getProcessByKeyAndTenant(
-            context.getProcessDefinitionKey(), context.getTenantId());
+    finalizeDeletionIfDraining(context.getProcessDefinitionKey(), context.getTenantId());
+  }
+
+  public void finalizeDeletionIfDraining(final long processDefinitionKey, final String tenantId) {
+    final var process = processState.getProcessByKeyAndTenant(processDefinitionKey, tenantId);
     if (process == null || process.getState() != PersistedProcessState.DRAINING) {
       return;
     }
@@ -83,10 +101,36 @@ public final class BpmnProcessDeletionBehavior {
             .setTenantId(process.getTenantId())
             .setDeploymentKey(process.getDeploymentKey())
             .setDeleteHistory(process.isDeleteHistory());
+    finalizeDeletion(processRecord);
+    processDefinitionMetrics.processDefinitionDrainFinalized();
+  }
+
+  public void finalizeDeletion(final ProcessRecord processRecord) {
     // the locally-minted key identifies the reporting partition to ProcessDeleteCompleteProcessor
     final long key = keyGenerator.nextKey();
     stateWriter.appendFollowUpEvent(key, ProcessIntent.DELETING, processRecord);
+<<<<<<< HEAD
     stateWriter.appendFollowUpEvent(key, ProcessIntent.DELETED, processRecord);
     commandWriter.appendFollowUpCommand(key, ProcessIntent.DELETE_COMPLETE, processRecord);
+=======
+    deleteAgentDefinitions(processRecord.getKey());
+    stateWriter.appendFollowUpEvent(key, ProcessIntent.DELETED, processRecord);
+    commandWriter.appendFollowUpCommand(key, ProcessIntent.DELETE_COMPLETE, processRecord);
+  }
+
+  /**
+   * Emits {@code AgentDefinition:DELETED} for each agent definition owned by {@code
+   * processDefinitionKey}, so that none is left referencing an already-deleted process, even
+   * momentarily on the record stream.
+   */
+  private void deleteAgentDefinitions(final long processDefinitionKey) {
+    agentDefinitionState.forEachAgentDefinitionKey(
+        processDefinitionKey,
+        agentDefinitionKey ->
+            stateWriter.appendFollowUpEvent(
+                agentDefinitionKey,
+                AgentDefinitionIntent.DELETED,
+                agentDefinitionState.getAgentDefinition(agentDefinitionKey)));
+>>>>>>> 123ac018 (refactor: centralize draining-deletion finalization in BpmnProcessDeletionBehavior)
   }
 }
