@@ -190,7 +190,9 @@ public final class TopologyServices extends PhysicalTenantScopedApiServices<Topo
 
   private static State mapState(final PartitionState.State state) {
     return switch (state) {
-      case UNKNOWN, BOOTSTRAPPING -> State.UNKNOWN;
+      // like BOOTSTRAPPING, the LEARNER phase has no value in the public topology contract; the
+      // cluster actuator is the surface that exposes it
+      case UNKNOWN, BOOTSTRAPPING, LEARNER -> State.UNKNOWN;
       case JOINING -> State.JOINING;
       case ACTIVE -> State.ACTIVE;
       case LEAVING -> State.LEAVING;

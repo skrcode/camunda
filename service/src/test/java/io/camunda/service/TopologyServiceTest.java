@@ -265,7 +265,7 @@ public class TopologyServiceTest {
 
   private static State expectedState(final PartitionState.State dynamicConfigState) {
     return switch (dynamicConfigState) {
-      case UNKNOWN, BOOTSTRAPPING -> State.UNKNOWN;
+      case UNKNOWN, BOOTSTRAPPING, LEARNER -> State.UNKNOWN;
       case JOINING -> State.JOINING;
       case ACTIVE -> State.ACTIVE;
       case LEAVING -> State.LEAVING;
