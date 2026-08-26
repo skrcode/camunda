@@ -12,6 +12,8 @@ import './style.scss';
 import 'polyfills';
 
 import {restorePostLoginRedirect} from 'postLoginRedirect';
+import {IS_NAV_V2_ENABLED} from 'feature-flags';
+
 import App from './App';
 
 // re-apply any route stashed before the logout/session-expiry -> login cycle, before the hash
@@ -19,5 +21,9 @@ import App from './App';
 // https://github.com/camunda/camunda-security-library/blob/main/docs/adr/0038-optimize-reuses-stateful-oidc-webapp-chain.md)
 restorePostLoginRedirect();
 
-const root = createRoot(document.getElementById('root'));
+const rootElement = document.getElementById('root');
+// Scopes the design-system surface alignment, so the legacy path keeps Carbon's styling.
+rootElement.classList.toggle('optimize-nav-v2', IS_NAV_V2_ENABLED);
+
+const root = createRoot(rootElement);
 root.render(<App />);

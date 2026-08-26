@@ -55,6 +55,29 @@ html {
   min-height: 0; // for firefox see https://stackoverflow.com/a/28639686
 }
 
+// Aligns Carbon's surfaces with the design system that the V2 navigation renders, so the
+// two do not sit side by side in different visual languages. Carbon underlines its inputs
+// instead of enclosing them, which is the most visible mismatch.
+.optimize-nav-v2 {
+  --optimize-card-border-radius: 0.75rem;
+  --optimize-input-border-radius: 0.5rem;
+
+  .cds--text-input,
+  .cds--text-area,
+  .cds--search-input,
+  .cds--list-box,
+  .cds--select-input,
+  .cds--date-picker__input,
+  .cds--number input[type='number'] {
+    border: 1px solid var(--cds-border-subtle-01);
+    border-radius: var(--optimize-input-border-radius);
+  }
+
+  .cds--search-close {
+    border-radius: 0 var(--optimize-input-border-radius) var(--optimize-input-border-radius) 0;
+  }
+}
+
 body {
   height: 100%;
 }
