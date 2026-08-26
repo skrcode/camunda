@@ -43,6 +43,7 @@ import io.camunda.zeebe.protocol.record.intent.IncidentIntent;
 import io.camunda.zeebe.protocol.record.intent.Intent;
 import io.camunda.zeebe.protocol.record.intent.JobIntent;
 import io.camunda.zeebe.stream.impl.SkipPositionsFilter;
+import io.camunda.zeebe.util.SemanticVersion;
 import io.camunda.zeebe.util.VersionUtil;
 import io.camunda.zeebe.util.health.HealthStatus;
 import java.time.Duration;
@@ -1106,14 +1107,11 @@ public final class ExporterDirectorTest {
   @Test
   public void
       shouldReportExportingMigrationInProgressWhenNextUnexportedRecordIsOnAPreviousVersion() {
-    // given - a record stamped with the last supported backwards-compatible version is written
-    // and never acknowledged
+    // given - a record stamped with a version one minor behind the one actually running is
+    // written and never acknowledged
     startExporterDirector(exporterDescriptors);
-    final var previousVersion = VersionUtil.getPreviousSemanticVersion().orElseThrow();
     rule.writeEventWithBrokerVersion(
-        DeploymentIntent.CREATED,
-        new DeploymentRecord(),
-        new VersionInfo(previousVersion.major(), previousVersion.minor(), previousVersion.patch()));
+        DeploymentIntent.CREATED, new DeploymentRecord(), oneMinorBehindTheCurrentVersion());
 
     // when
     final var status = rule.getDirector().getExportingMigrationStatus().join();
@@ -1177,11 +1175,8 @@ public final class ExporterDirectorTest {
         .isEqualTo(MigrationStatusCode.MIGRATED);
 
     // when - a previous-version record is written after the first poll
-    final var previousVersion = VersionUtil.getPreviousSemanticVersion().orElseThrow();
     rule.writeEventWithBrokerVersion(
-        DeploymentIntent.CREATED,
-        new DeploymentRecord(),
-        new VersionInfo(previousVersion.major(), previousVersion.minor(), previousVersion.patch()));
+        DeploymentIntent.CREATED, new DeploymentRecord(), oneMinorBehindTheCurrentVersion());
 
     // then - the reused reader still picks up the newly written record
     assertThat(rule.getDirector().getExportingMigrationStatus().join().code())
@@ -1206,6 +1201,17 @@ public final class ExporterDirectorTest {
   private long writeEvent() {
     final DeploymentRecord event = new DeploymentRecord();
     return rule.writeEvent(DeploymentIntent.CREATED, event);
+  }
+
+  /**
+   * A version exactly one minor behind whatever is actually running -- {@link
+   * VersionUtil#getPreviousSemanticVersion()} is a separately-configured backwards-compatibility
+   * baseline that only coincidentally stays one minor behind {@link VersionUtil#getVersion()}, so
+   * relying on it here would make this test depend on the two staying in lockstep.
+   */
+  private static VersionInfo oneMinorBehindTheCurrentVersion() {
+    final var current = SemanticVersion.parse(VersionUtil.getVersion()).orElseThrow();
+    return new VersionInfo(current.major(), current.minor() - 1, 0);
   }
 
   private Consumer<Context> withFilter(
