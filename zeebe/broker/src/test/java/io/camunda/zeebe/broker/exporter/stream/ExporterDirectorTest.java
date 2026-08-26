@@ -1168,9 +1168,30 @@ public final class ExporterDirectorTest {
   }
 
   @Test
-  public void shouldReportExportingMigrationStatusInPassiveModeUsingItsOwnFreshReader() {
+  public void shouldSeeFreshDataOnRepeatedPollsInsteadOfANewReaderEachTime() {
+    // given - the migration-status reader is reused across polls (see
+    // ExporterDirector#peekNextUnexportedRecordVersion) instead of a fresh one opened per call;
+    // this must not mean later polls see stale data
+    startExporterDirector(exporterDescriptors);
+    assertThat(rule.getDirector().getExportingMigrationStatus().join().code())
+        .isEqualTo(MigrationStatusCode.MIGRATED);
+
+    // when - a previous-version record is written after the first poll
+    final var previousVersion = VersionUtil.getPreviousSemanticVersion().orElseThrow();
+    rule.writeEventWithBrokerVersion(
+        DeploymentIntent.CREATED,
+        new DeploymentRecord(),
+        new VersionInfo(previousVersion.major(), previousVersion.minor(), previousVersion.patch()));
+
+    // then - the reused reader still picks up the newly written record
+    assertThat(rule.getDirector().getExportingMigrationStatus().join().code())
+        .isEqualTo(MigrationStatusCode.MIGRATION_IN_PROGRESS);
+  }
+
+  @Test
+  public void shouldReportExportingMigrationStatusInPassiveModeUsingItsOwnReader() {
     // given - passive mode never opens the shared, ACTIVE-only logStreamReader field; this must
-    // still answer correctly using its own throwaway reader over the same log
+    // still answer correctly using its own dedicated migration-status reader over the same log
     passiveExporterRule.startExporterDirector(exporterDescriptors);
     passiveExporterRule.writeEventWithBrokerVersion(
         DeploymentIntent.CREATED, new DeploymentRecord(), new VersionInfo(99, 0, 0));

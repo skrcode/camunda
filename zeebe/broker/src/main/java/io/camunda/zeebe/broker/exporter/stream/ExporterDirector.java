@@ -82,6 +82,9 @@ public final class ExporterDirector extends Actor implements HealthMonitorable, 
   private final RetryStrategy exportingRetryStrategy;
   private final Set<FailureListener> listeners = new HashSet<>();
   private LogStreamReader logStreamReader;
+  // Lazily created, then reused across every getExportingMigrationStatus() poll -- see
+  // peekNextUnexportedRecordVersion().
+  private @Nullable LogStreamReader migrationStatusReader;
   private EventFilter eventFilter;
   private ExportersState state;
 
@@ -431,6 +434,9 @@ public final class ExporterDirector extends Actor implements HealthMonitorable, 
     if (logStreamReader != null) {
       logStreamReader.close();
     }
+    if (migrationStatusReader != null) {
+      migrationStatusReader.close();
+    }
     logStream.removeRecordAvailableListener(this);
   }
 
@@ -568,6 +574,12 @@ public final class ExporterDirector extends Actor implements HealthMonitorable, 
       // We have to close it, otherwise it will prevent journal segment deletion
       logStreamReader.close();
       logStreamReader = null;
+    }
+    if (migrationStatusReader != null) {
+      // Same reasoning as above -- an idle director with no exporters left never needs this
+      // reader again, and holding it open would still block journal segment deletion.
+      migrationStatusReader.close();
+      migrationStatusReader = null;
     }
   }
 
@@ -877,17 +889,8 @@ public final class ExporterDirector extends Actor implements HealthMonitorable, 
       }
 
       final long lowestExportedPosition = state.getLowestPosition();
-      final String nextUnexportedRecordVersion;
-      try (final LogStreamReader reader = logStream.newLogStreamReader()) {
-        reader.seekToNextEvent(lowestExportedPosition);
-        if (reader.hasNext()) {
-          final var metadata = new RecordMetadata();
-          reader.peekNext().readMetadata(metadata);
-          nextUnexportedRecordVersion = metadata.getBrokerVersion().toString();
-        } else {
-          nextUnexportedRecordVersion = null;
-        }
-      }
+      final String nextUnexportedRecordVersion =
+          peekNextUnexportedRecordVersion(lowestExportedPosition);
       return ExportingMigrationStatusCalculator.compute(
           partitionId.number(), true, nextUnexportedRecordVersion);
     } catch (final Exception e) {
@@ -900,6 +903,33 @@ public final class ExporterDirector extends Actor implements HealthMonitorable, 
               + ": failed to read exporting migration status: "
               + e.getMessage());
     }
+  }
+
+  /**
+   * Peeks the version of the first not-yet-exported record, reusing one long-lived reader across
+   * every call instead of opening a new one each time -- {@code LogStreamReader#close()} never
+   * deregisters itself from the log stream's reader list, so a fresh reader per poll of the
+   * upgrade-readiness endpoint would otherwise leak (and, since a registered reader also holds a
+   * log segment open, block journal compaction) for the life of the broker process. This reader is
+   * independent of the {@link #logStreamReader} field the main export loop owns, since that one's
+   * cursor is actively advancing and isn't available at all in passive mode.
+   *
+   * @return {@code null} if every record up to the log head has already been exported
+   */
+  private @Nullable String peekNextUnexportedRecordVersion(final long lowestExportedPosition) {
+    if (migrationStatusReader == null) {
+      migrationStatusReader = logStream.newLogStreamReader();
+    }
+    if (!migrationStatusReader.seekToNextEvent(lowestExportedPosition)) {
+      throw new IllegalStateException(
+          "expected to find an event at or after position " + lowestExportedPosition);
+    }
+    if (!migrationStatusReader.hasNext()) {
+      return null;
+    }
+    final var metadata = new RecordMetadata();
+    migrationStatusReader.peekNext().readMetadata(metadata);
+    return metadata.getBrokerVersion().toString();
   }
 
   /**
