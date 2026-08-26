@@ -86,6 +86,7 @@ All descriptive text (summaries, descriptions, property docs) should follow the 
 - `tags` — exactly one tag matching the resource
 - `x-eventually-consistent` — explicitly `true` or `false` (see §2.5)
 - `x-added-in-version` — the Camunda version in which the operation was introduced, e.g., `"8.9"` (see §2.17)
+- `x-scope` — `cluster-wide` or `physical-tenant`, matching the controller's `@ClusterScoped` annotation (see §2.20)
 
 **Path patterns:**
 
@@ -1312,6 +1313,67 @@ correct deny shape — `4xx` for `reject`, `200` + target-absent for `filter`. S
 ADR decision **D8** for why static derivation of the deny outcome is unsound and
 the runtime oracle is authoritative.
 
+### 2.20 Scope annotation (`x-scope`)
+
+Every operation **must** declare `x-scope` as either `cluster-wide` or
+`physical-tenant`. This tells the docs API reference whether an operation acts
+on the whole cluster or on a single physical tenant, without having to
+fragment the existing tag-based grouping (`groupPathsBy: "tag"`) to express
+it. See
+[camunda-docs#8886 (comment)](https://github.com/camunda/camunda-docs/issues/8886#issuecomment-5414815612)
+for the motivating discussion and camunda/camunda#61157 for the annotation's
+introduction.
+
+```yaml
+/backups/runtime:
+  post:
+    operationId: takeRuntimeBackup
+    x-scope: physical-tenant
+    tags:
+      - Backup
+
+/cluster/v2/backups/runtime:
+  post:
+    operationId: takeClusterRuntimeBackup
+    x-scope: cluster-wide
+    tags:
+      - Backup
+```
+
+#### How to pick a value
+
+The value must match how `PhysicalTenantRequestMappingHandlerMapping` actually
+routes the operation's controller, not a guess based on the path or tag:
+
+- `physical-tenant` — the default. The controller backing the operation is
+  eligible for (and receives) a `/physical-tenants/{id}/...`-prefixed sibling
+  route, so it operates within a single physical tenant's context (the
+  default tenant when called without a prefix).
+- `cluster-wide` — the controller backing the operation is annotated
+  `@io.camunda.zeebe.gateway.rest.annotation.ClusterScoped`, so
+  `PhysicalTenantRequestMappingHandlerMapping` never registers a
+  tenant-prefixed sibling for it. It exists exactly once, cluster-wide. Today
+  this is exactly the set of `/cluster/v2/...` operations sourced from
+  `cluster-admin.yaml`.
+
+When adding a new endpoint, `x-scope` must agree with whether its controller
+carries `@ClusterScoped` — if it disagrees, either the annotation or the
+controller is wrong. `x-scope` tracks reachability (whether
+`PhysicalTenantRequestMappingHandlerMapping` registers a tenant-prefixed
+sibling route), not whether the returned data happens to be identical across
+tenants. For example, `GET /license` is annotated `x-scope: physical-tenant`
+because `LicenseController` is not `@ClusterScoped` and is reachable under a
+`/physical-tenants/{id}/` prefix, even though the license itself is a single
+cluster-wide fact that does not vary per tenant.
+
+#### What the Spectral rule enforces
+
+The `require-scope` rule (severity `error`) checks every operation under
+`paths` (`get`, `post`, `put`, `patch`, `delete`) and fails the build if
+`x-scope` is missing or is not one of `cluster-wide` / `physical-tenant`. The
+rule does not cross-check the value against the `@ClusterScoped` annotation in
+Java — that agreement is a reviewer responsibility.
+
 ---
 
 ## 3. Spectral linting & custom rules
@@ -1359,6 +1421,7 @@ The ruleset lives in `zeebe/gateway-protocol/.spectral.yaml`. Custom functions a
 | `valid-deprecated-enum-members`            | error    | `x-deprecated-enum-members` must be well-formed                                                   |
 | `require-added-in-version`                 | error    | Every operation must declare `x-added-in-version` (see §2.17)                                     |
 | `properties-added-in-version-shape`        | error    | `x-properties-added-in-version` entries must be `{propertyName, addedInVersion}` only (see §2.17) |
+| `require-scope`                            | error    | Every operation must declare `x-scope` as `cluster-wide` or `physical-tenant` (see §2.20)         |
 | `oas3-valid-schema-example`                | error    | Schemas must be valid per OpenAPI 3.0 JSON Schema rules                                           |
 
 ### 3.4 Adding new Spectral rules
@@ -1648,6 +1711,7 @@ Before opening a PR:
 - [ ] **Key properties are `type: string`**
 - [ ] **`x-eventually-consistent`** set correctly (`true` for queries, `false` for commands)
 - [ ] **`x-added-in-version`** field present on every new operation (see §2.17)
+- [ ] **`x-scope`** field present on every new operation, matching the controller's `@ClusterScoped` annotation (see §2.20)
 - [ ] **`x-properties-added-in-version`** entries added for properties whose intro version differs from their endpoint / nearest ancestor property, per Rules 1–3 in §2.17
 - [ ] **Response arrays** are `required` and not `nullable`
 - [ ] **`required` entries** all exist in `properties`
