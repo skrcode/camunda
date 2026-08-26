@@ -1138,6 +1138,36 @@ public final class ExporterDirectorTest {
   }
 
   @Test
+  public void shouldReportExportingMigrationInProgressWithDetailWhenSoftPaused() {
+    // given - soft-paused exporting keeps running but never persists its position, which would
+    // otherwise look indistinguishable from a genuine backlog
+    startExporterDirector(exporterDescriptors);
+    rule.getDirector().softPauseExporting().join();
+
+    // when
+    final var status = rule.getDirector().getExportingMigrationStatus().join();
+
+    // then
+    assertThat(status.code()).isEqualTo(MigrationStatusCode.MIGRATION_IN_PROGRESS);
+    assertThat(status.detail()).contains("SOFT_PAUSED").contains("resume exporting");
+  }
+
+  @Test
+  public void shouldReportExportingMigrationInProgressWithDetailWhenHardPaused() {
+    // given - hard-paused exporting stops the export loop outright, freezing the position the
+    // same way soft-pausing does, for the same reason: the operator needs to know why
+    startExporterDirector(exporterDescriptors);
+    rule.getDirector().pauseExporting().join();
+
+    // when
+    final var status = rule.getDirector().getExportingMigrationStatus().join();
+
+    // then
+    assertThat(status.code()).isEqualTo(MigrationStatusCode.MIGRATION_IN_PROGRESS);
+    assertThat(status.detail()).contains("PAUSED").contains("resume exporting");
+  }
+
+  @Test
   public void shouldReportExportingMigrationStatusInPassiveModeUsingItsOwnFreshReader() {
     // given - passive mode never opens the shared, ACTIVE-only logStreamReader field; this must
     // still answer correctly using its own throwaway reader over the same log

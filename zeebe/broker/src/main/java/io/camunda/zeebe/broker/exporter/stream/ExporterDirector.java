@@ -862,6 +862,15 @@ public final class ExporterDirector extends Actor implements HealthMonitorable, 
     if (!hasExporters) {
       return ExportingMigrationStatusCalculator.compute(partitionId.number(), false, null);
     }
+    if (exporterPhase == ExporterPhase.PAUSED || exporterPhase == ExporterPhase.SOFT_PAUSED) {
+      return new PartitionMigrationStatus(
+          MigrationStatusCode.MIGRATION_IN_PROGRESS,
+          "partition "
+              + partitionId.number()
+              + ": exporting is "
+              + exporterPhase
+              + "; resume exporting to continue");
+    }
 
     final long lowestExportedPosition = state.getLowestPosition();
     final String nextUnexportedRecordVersion;
