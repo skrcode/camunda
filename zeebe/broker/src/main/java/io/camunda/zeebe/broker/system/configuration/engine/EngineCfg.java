@@ -10,6 +10,8 @@ package io.camunda.zeebe.broker.system.configuration.engine;
 import io.camunda.zeebe.broker.system.configuration.BrokerCfg;
 import io.camunda.zeebe.broker.system.configuration.ConfigurationEntry;
 import io.camunda.zeebe.engine.EngineConfiguration;
+import io.camunda.zeebe.engine.EngineConfiguration.InputMappingMode;
+import org.jspecify.annotations.Nullable;
 
 public final class EngineCfg implements ConfigurationEntry {
 
@@ -24,7 +26,8 @@ public final class EngineCfg implements ConfigurationEntry {
   private DistributionCfg distribution = new DistributionCfg();
   private int maxProcessDepth = EngineConfiguration.DEFAULT_MAX_PROCESS_DEPTH;
   private EngineConfiguration.InputMappingMode inputMappingMode =
-      EngineConfiguration.InputMappingMode.ORDERED;
+      EngineConfiguration.InputMappingMode.COMBINED;
+  private @Nullable InputMappingMode inputComparisonMode = null;
   private GlobalListenersCfg globalListeners = new GlobalListenersCfg();
   private ExpressionCfg expression = new ExpressionCfg();
   private ProcessInstanceCreationCfg processInstanceCreation = new ProcessInstanceCreationCfg();
@@ -127,6 +130,14 @@ public final class EngineCfg implements ConfigurationEntry {
 
   public void setInputMappingMode(final EngineConfiguration.InputMappingMode inputMappingMode) {
     this.inputMappingMode = inputMappingMode;
+  }
+
+  public @Nullable InputMappingMode getInputComparisonMode() {
+    return inputComparisonMode;
+  }
+
+  public void setInputComparisonMode(final @Nullable InputMappingMode inputComparisonMode) {
+    this.inputComparisonMode = inputComparisonMode;
   }
 
   public GlobalListenersCfg getGlobalListeners() {
@@ -274,6 +285,7 @@ public final class EngineCfg implements ConfigurationEntry {
         .setEnableRpaReexportMigration(startup.isRpaReexportMigrationEnabled())
         .setArchiverlessEnabled(storageOrdinals.isEnableArchiverless())
         .setFixedStorageOrdinalKey(storageOrdinals.getFixedStorageOrdinalKey())
-        .setInputMappingMode(inputMappingMode);
+        .setInputMappingMode(inputMappingMode)
+        .setInputComparisonMode(inputComparisonMode);
   }
 }
