@@ -182,7 +182,8 @@ public final class BpmnBehaviorsImpl implements BpmnBehaviors {
             processingState,
             variableBehavior,
             eventTriggerBehavior,
-            evaluateDuplicateOutputMappingTargetsInOrder);
+            evaluateDuplicateOutputMappingTargetsInOrder,
+            config.isUserTaskCompletionVariableAuditEnabled());
 
     eventSubscriptionBehavior =
         new BpmnEventSubscriptionBehavior(
