@@ -10,6 +10,7 @@ package io.camunda.zeebe.util;
 import static java.util.Objects.requireNonNull;
 import static org.apache.commons.lang3.StringUtils.isNumeric;
 
+import java.util.Comparator;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
@@ -24,6 +25,9 @@ import org.jspecify.annotations.Nullable;
 public record SemanticVersion(
     int major, int minor, int patch, @Nullable String preRelease, @Nullable String buildMetadata)
     implements Comparable<SemanticVersion> {
+
+  public static final Comparator<SemanticVersion> ALPHA_AND_RELEASE_CANDIDATE_COMPARATOR =
+      new AlphaAndReleaseCandidateComparator();
 
   private static final ConcurrentHashMap<String, SemanticVersion> CACHE =
       new ConcurrentHashMap<>(16);
